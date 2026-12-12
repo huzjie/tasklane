@@ -1,0 +1,24 @@
+apiVersion: v2
+name: tasklane
+description: 零依赖长任务编排层（MCP Tasks 扩展 + A2A v1.0，单文件 SQLite）
+type: application
+
+# chart 版本：只要 chart 模板有改动就 +1（与 app 版本解耦）。
+version: 1.0.0
+# appVersion：对应 tasklane 应用版本，用于默认镜像 tag。
+appVersion: "1.0.0"
+
+keywords:
+  - task-orchestration
+  - mcp
+  - a2a
+  - sqlite
+  - worker
+home: https://github.com/tasklane/tasklane
+sources:
+  - https://github.com/tasklane/tasklane
+maintainers:
+  - name: tasklane contributors
+    email: maintainers@tasklane.dev
+annotations:
+  category: Infrastructure

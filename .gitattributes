@@ -1,0 +1,41 @@
+# 统一换行策略：源码里出现 \r\n 会让 shell 脚本、Makefile 在 Linux/macOS CI 上
+# 首行报 "bad interpreter / missing separator"。所以仓库内一律 LF，
+# 只有在 Windows 上会被 cmd.exe 直接执行、且对换行敏感的 .bat/.cmd 才强制 CRLF。
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 明确声明为文本，避免被 diff 当成二进制
+*.py   text
+*.md   text
+*.yml  text
+*.yaml text
+*.toml text
+*.cfg  text
+*.ini  text
+*.in   text
+Makefile text
+Dockerfile text
+*.service text
+*.conf text
+
+# 二进制：不参与换行归一，也不做文本 diff
+*.db      binary
+*.db-wal  binary
+*.db-shm  binary
+*.sqlite3 binary
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.ico     binary
+*.pdf     binary
+*.zip     binary
+*.whl     binary
+*.gz      binary
+
+# 语言统计：把仓库当 Python 项目统计，文档/配置不计入
+* linguist-detectable=false
+*.py linguist-detectable=true

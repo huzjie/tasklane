@@ -1,0 +1,43 @@
+# 预设：持续集成（ci）
+#
+# 目标：可重复、快、失败要立刻响。为此刻意"短平快"：
+# 超时压到极小、重试关掉（CI 里重试会拖时间并掩盖真 bug）、日志转 JSON 便于机器判读。
+#
+# 关键：CI 并跑多个 job 时，用 job 唯一的库文件名 + 端口 0 让内核分配，避免互相撞库/撞端口。
+
+server:
+  host: "127.0.0.1"
+  port: 0                  # 0 = 让内核分配，绝不在 CI 里写死端口（否则并行作业互撞）
+  workers: 1
+  quick_tool_seconds: 1.0  # 极短：CI 要快速失败
+  sse_poll: 0.05           # 测试要等得快
+  sse_idle_timeout: 5.0
+
+db:
+  path: "build_ci.db"      # 每个 job 独占；teardown 删掉
+  busy_timeout_ms: 1000
+  journal_mode: "WAL"
+
+lanes:
+  default:
+    concurrency: 1         # 单并发让执行顺序确定，避免 flaky
+    lease_seconds: 10
+    timeout_seconds: 30
+
+retry:
+  max_attempts: 1          # CI 里不重试：重试会拖时间并掩盖真实缺陷
+  base_delay_seconds: 0.1
+  max_delay_seconds: 1.0
+  # 抖动置 0：测试断言依赖确定的时间线；这是"确定可重复"优先于"防惊群"的少数例外。
+  jitter_ratio: 0.0
+  dead_letter: false
+
+auth:
+  anonymous_allowed: true  # 测试不配 token
+  token_header: "Authorization"
+  request_state_key: ""
+
+observability:
+  metrics_enabled: false   # CI 不抓指标
+  log_level: "WARNING"     # 只打问题，保持日志干净
+  log_format: "json"       # 机器可解析，便于断言/归档

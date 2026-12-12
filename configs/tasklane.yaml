@@ -1,0 +1,109 @@
+# =============================================================================
+# tasklane 主配置（规范定义 + 详尽注释）
+# =============================================================================
+# 说明：本文件是"配置的权威定义"，各键在 configs/schemas/tasklane.schema.yaml 有对应约束，
+# 场景预设见 configs/presets/。
+#
+# 注意 CLI 的 `--config` 入口历史上读的是 **JSON**（见 tasklane/cli/main.py 的 _load_config）。
+# 若要把本文件喂给 CLI，请先用任意 JSON/YAML 互转生成同名 .json；纯标准库链路里
+# 更推荐直接用环境变量（TASKLANE_*）+ 命令行参数覆盖，不必依赖配置文件。
+# 本目录的 YAML 主要用于：文档化、各场景差异、给编排系统（Helm/Compose）做参考基准。
+#
+# 设计原则：注释讲"为什么这样配"，而不是复述键名。
+# =============================================================================
+
+# ---- 服务端监听 ----
+server:
+  # 默认只绑 127.0.0.1：裸跑时不该默认对外暴露；容器/反代场景由编排层改成 0.0.0.0。
+  host: "127.0.0.1"
+  port: 8787
+  # 网关自带的 supervisor 后台推进线程数。api 进程本身要处理 HTTP，
+  # 别把 worker 数开满核心数，留出处理请求的余量。
+  workers: 2
+  # 对外地址（写进 Agent Card，供 A2A 发现）。留空则由请求 Host 推断。
+  public_url: ""
+  # 协议版本：与 A2A v1.0 对齐；改动它意味着线上兼容性变化，谨慎。
+  protocol_version: "2026-07-28"
+  # MCP"快速工具"判定阈值（秒）：handler 预计在此时间内完成就不任务化，直接同步返回。
+  # 调小 → 更多工具走同步，响应快但可能超时；调大 → 更多走任务化，更稳但有轮询开销。
+  quick_tool_seconds: 5.0
+  # SSE 轮询间隔（秒）：越小越实时、越费 CPU/DB；0.3 是"肉眼几乎实时"与开销的平衡点。
+  sse_poll: 0.3
+  # SSE 空闲超时（秒）：连接多久没新事件就关闭，防止僵尸长连接堆积。
+  sse_idle_timeout: 60.0
+
+# ---- 持久层 ----
+db:
+  # 单文件 SQLite 路径。所有协作进程必须指向同一个文件。
+  path: "tasklane.db"
+  # 写锁等待上限（毫秒）。并发写时靠它吸收瞬时争用；太小会频繁 SQLITE_BUSY。
+  busy_timeout_ms: 5000
+  # WAL 是本项目能用的前提：读不阻塞写、写不阻塞读。不要改成 DELETE。
+  journal_mode: "WAL"
+
+# ---- 分道（lane）隔离 ----
+# 不同 kind 的任务混在一个池里会互相拖累：一个慢批量任务能饿死所有快请求。
+# 分道让"快车道"和"重活车道"各自限流、互不阻塞。
+lanes:
+  default:
+    # 该道同时执行的任务数上限。
+    concurrency: 4
+    # 单次租约时长（秒）。执行中需在此时间内续租，否则视为失联可被抢占。
+    lease_seconds: 30
+    # 任务软超时（秒）：协作式中断，超时抛 TaskTimeout 而非杀进程。
+    timeout_seconds: 300
+  # 交互式短任务：高并发、短租约，追求低延迟。
+  interactive:
+    concurrency: 8
+    lease_seconds: 15
+    timeout_seconds: 30
+  # 重型批处理：低并发、长租约，避免频繁抢占与重复计算。
+  batch:
+    concurrency: 2
+    lease_seconds: 120
+    timeout_seconds: 3600
+
+# ---- 重试 ----
+retry:
+  # 默认最大尝试次数（含首次）。任务级可覆盖。
+  max_attempts: 3
+  # 指数退避基准（秒）：第 n 次重试等待约 base * 2^(n-1)。
+  base_delay_seconds: 1.0
+  # 退避上限（秒），防止指数爆炸。
+  max_delay_seconds: 60.0
+  # 抖动比例（0~1）：**必须**开启。无抖动时大量失败任务会"同拍"重试，形成惊群。
+  jitter_ratio: 0.3
+  # 重试耗尽后是否进死信队列（便于人工排查而非静默丢弃）。
+  dead_letter: true
+
+# ---- 预算（防失控）----
+budget:
+  # 尝试次数硬上限（不能靠任务级覆盖突破）。
+  max_attempts: 10
+  # 单任务累计运行时长上限（秒）。超了直接判失败，防"永远跑不完"。
+  max_runtime_seconds: 86400
+  # 产物总字节上限。超了报 BUDGET_EXCEEDED，防止磁盘被打爆。
+  max_artifact_bytes: 536870912
+  # 分片任务的分片数上限（map/reduce 扇出失控保护）。
+  max_shards: 1000
+  # 子任务嵌套深度上限（防递归提交把库撑爆）。
+  max_depth: 8
+
+# ---- 鉴权 ----
+auth:
+  # 是否允许匿名调用。生产应为 false；本地/CI 图省事可放开。
+  anonymous_allowed: false
+  # 携带 token 的请求头名。上游（网关/反代）签发，tasklane 只校验不签发。
+  token_header: "Authorization"
+  # requestState 的 HMAC 密封密钥。**优先从环境变量 TASKLANE_STATE_KEY 读取**，
+  # 这里留空表示"从环境拿"。绝不要把真实密钥写进本文件（它会被提交）。
+  request_state_key: ""
+
+# ---- 可观测性 ----
+observability:
+  # 是否暴露 /metrics（Prometheus 文本）。
+  metrics_enabled: true
+  # 日志级别：DEBUG/INFO/WARNING/ERROR。
+  log_level: "INFO"
+  # 日志格式：text（人类可读）或 json（机器解析，进 ELK/Loki）。
+  log_format: "text"

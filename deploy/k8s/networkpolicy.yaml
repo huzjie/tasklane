@@ -1,0 +1,80 @@
+# 网络策略：默认拒绝，按需放行。
+#
+# 目标：把网关的入口收敛到"只有入口控制器和监控能进"，其余一律拒绝。
+# 注意 NetworkPolicy 依赖支持它的 CNI（Calico/Cilium 等）；kubenet/flannel 默认不生效。
+---
+# 1) 默认全拒：本命名空间所有 pod 的进出流量先关掉，再逐条开口子。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tasklane-default-deny
+  namespace: tasklane
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# 2) 放行 DNS：没有它，任何域名解析都会超时，连 Prometheus 拉取都会变"神秘失败"。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tasklane-allow-dns
+  namespace: tasklane
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# 3) 允许入口控制器访问 API 网关的 8787。
+#    按需把命名空间标签改成你集群里 ingress-nginx 实际所在的命名空间。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tasklane-allow-ingress-to-api
+  namespace: tasklane
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8787
+---
+# 4) api <-> worker 同命名空间内的互通不需要额外策略（默认拒只拦"跨策略选择"，
+#    同命名空间但无策略覆盖时仍被 1) 拦住，故显式放行 8787，供内部探活/指标）。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tasklane-allow-intra-namespace
+  namespace: tasklane
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8787

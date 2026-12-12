@@ -1,0 +1,20 @@
+# 只暴露 API 网关的 HTTP 端口。worker 不接外部流量，故不给它建 Service。
+# 类型用 ClusterIP：外部入口交给 Ingress / 网关层（见 deploy/nginx 或 Helm 的 ingress 模板）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: tasklane-api
+  namespace: tasklane
+  labels:
+    app.kubernetes.io/name: tasklane
+    app.kubernetes.io/component: api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: tasklane
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 8787
+      targetPort: http
+      protocol: TCP

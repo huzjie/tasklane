@@ -1,0 +1,42 @@
+# 预设：纯 worker 节点（worker-only）
+#
+# 目标：这台机器**只跑 worker**，不给外部提供 HTTP 网关（网关在另一台）。
+# 因此 server 段基本不生效，重点全在 lane 并发、租约、重试上。
+#
+# 关键：本节点的 db.path 必须和网关节点指向**同一个**可共享库路径
+# （例如挂载到本机的网络卷 / 共享盘），否则 worker 只会对着空库空转。
+
+server:
+  host: "127.0.0.1"        # 不对外；本机若要临时探活也够
+  port: 0                  # 不开固定端口
+  workers: 0               # 交由 --workers 命令行覆盖；配置文件不再叠加后台线程
+  quick_tool_seconds: 5.0
+
+db:
+  # 与网关一致指向共享库；单写者模型下，多节点挂同一卷仍需运行时租约协同。
+  path: "/mnt/tasklane-shared/tasklane.db"
+  busy_timeout_ms: 15000   # 跨节点访问抖动更大，等待上限再放大
+  journal_mode: "WAL"
+
+lanes:
+  # worker 节点专注消费"重活"车道，快请求交给专门的 interactive worker 节点。
+  batch:
+    concurrency: 4
+    lease_seconds: 180     # 长租约：重活执行久，减少续租抖动
+    timeout_seconds: 7200
+  default:
+    concurrency: 4
+    lease_seconds: 60
+    timeout_seconds: 1800
+
+retry:
+  max_attempts: 3
+  base_delay_seconds: 2.0  # 跨节点重试退避更长，减少对共享库的写压力
+  max_delay_seconds: 120.0
+  jitter_ratio: 0.4        # 抖动更大：多 worker 节点同时重试时错峰更关键
+  dead_letter: true
+
+observability:
+  metrics_enabled: false   # 本节点不出网关，不暴露 /metrics
+  log_level: "INFO"
+  log_format: "json"

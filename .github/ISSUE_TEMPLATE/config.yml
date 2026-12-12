@@ -1,0 +1,14 @@
+# Issue 模板选择器配置。
+# blank_issues_enabled=false 让用户必须选模板，避免大量"一句话没有上下文"的 Issue。
+blank_issues_enabled: false
+
+contact_links:
+  - name: 使用问答 / 讨论
+    url: https://github.com/tasklane/tasklane/discussions
+    about: "用法疑问、方案探讨请走 Discussions，Issue 区留给可复现的 bug 与明确的功能请求。"
+  - name: 安全漏洞（请勿公开）
+    url: https://github.com/tasklane/tasklane/security/advisories/new
+    about: "发现安全问题请走私密披露流程，不要在公开 Issue 里贴 PoC，详见 SECURITY.md。"
+  - name: 阅读文档
+    url: https://github.com/tasklane/tasklane/tree/main/docs
+    about: "部署手册、运行手册、指标说明、协议对照都在 docs/ 下，先看看再来提问。"

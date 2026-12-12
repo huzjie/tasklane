@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""示例 03：起一个真 HTTP 网关，用 curl 能打的那种。
+
+这个示例演示的是「协议层」：同一个服务同时说 MCP 和 A2A 两套话。
+  · POST /rpc    —— JSON-RPC 2.0，MCP 的 initialize / tools/list / tools/call / tasks/get
+  · POST /a2a    —— A2A v1.0 的 message/send / tasks/get
+  · GET  /.well-known/agent-card.json —— Agent 能力名片（可签名验真）
+
+跑法（它会在前台挂住，按 Ctrl-C 退出）：
+    python examples/03_serve_http.py
+    curl -s localhost:8899/healthz
+    curl -s -X POST localhost:8899/rpc -H 'Content-Type: application/json' \\
+         -d '{"jsonrpc":"2.0","id":1,"method":"initialize"}'
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from tasklane.contract import Part  # noqa: E402
+from tasklane.gateway import Gateway  # noqa: E402
+from tasklane.runtime import Registry  # noqa: E402
+from tasklane.runtime.scheduler import Dispatcher  # noqa: E402
+from tasklane.store import open_store  # noqa: E402
+
+
+def build_registry() -> Registry:
+    reg = Registry()
+
+    @reg.register(
+        "analyze",
+        description="对一段文本做长度统计并产出报告",
+        input_schema={
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"],
+        },
+    )
+    def analyze(ctx):
+        text = ctx.task.input["text"]
+        report = {
+            "chars": len(text),
+            "lines": text.count("\n") + 1,
+            "words": len(text.split()),
+        }
+        ctx.add_artifact("analysis.json", parts=[Part.json_part(report)])
+        return report
+
+    return reg
+
+
+def main() -> int:
+    host = os.environ.get("TASKTALK_HOST", "127.0.0.1")
+    port = int(os.environ.get("TASKTALK_PORT", "8899"))
+
+    reg = build_registry()
+    store = open_store(os.environ.get("TASKTALK_DB", ":memory:"))
+
+    # 先塞一个任务进去，方便打开网页后立刻有东西可看
+    Dispatcher(store, reg).submit("analyze", {"text": "hello\ntasklane world"})
+
+    gw = Gateway(store, reg, None, {"host": host, "port": port})
+    app = gw.build_app()
+    real_port = app.server_address[1]
+
+    print("网关已启动")
+    print("  MCP  JSON-RPC : http://%s:%d/rpc" % (host, real_port))
+    print("  A2A  消息     : http://%s:%d/a2a" % (host, real_port))
+    print("  Agent Card    : http://%s:%d/.well-known/agent-card.json"
+          % (host, real_port))
+    print("  健康检查      : http://%s:%d/healthz" % (host, real_port))
+    print("  指标          : http://%s:%d/metrics" % (host, real_port))
+    print("\nCtrl-C 退出")
+
+    try:
+        app.serve_forever()
+    except KeyboardInterrupt:
+        print("\n正在关闭…")
+        app.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,16 @@
+# GitHub Sponsors / 资助配置。
+# FUNDING.yml 里被注释掉或留空为 null 的平台不会在仓库里显示按钮。
+# 想启用哪个就把 null 换成你的账号名。
+github: []                    # 例如：github: [your-username]
+# patreon: your-name
+# open_collective: tasklane
+# ko_fi: your-name
+# tidelift: pypi/tasklane
+# community_bridge: project-name
+# liberapay: your-name
+# issuehunt: your-name
+# lfx_crowdfunding: project-name
+# polar: your-name
+# buy_me_a_coffee: your-name
+# thanks_dev: u/gh/your-name
+custom: ["https://tasklane.dev/sponsor"]   # 自定义赞助链接

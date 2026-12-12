@@ -1,0 +1,42 @@
+# 跨编辑器保持一致的最小子集。刻意只约束"会影响 Python 解释器"的项：
+# 缩进宽度、行尾、字符集。刻意**不**强制 tab 变空格之外的花哨规则，
+# 因为各人 IDE 插件差异大，强约束只会制造无意义的 diff。
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# Python：PEP 8 四空格；行宽与 setup.cfg 的 flake8 max-line-length 保持一致
+[*.py]
+indent_size = 4
+max_line_length = 100
+
+# 配置/前端类文件习惯两空格缩进（YAML 严禁 tab）
+[*.{yaml,yml}]
+indent_size = 2
+indent_style = space
+
+[*.{json,jsonc}]
+indent_size = 2
+
+[*.{toml,cfg,ini}]
+indent_size = 2
+
+# Markdown 不裁剪行尾空白：两个空格在 Markdown 里是硬换行语义
+[*.md]
+trim_trailing_whitespace = false
+indent_size = 2
+
+# Makefile 必须用 tab 缩进，否则 make 报 "missing separator"
+[Makefile]
+indent_style = tab
+indent_size = 4
+
+# Windows 批处理保持 CRLF
+[*.{bat,cmd,ps1}]
+end_of_line = crlf

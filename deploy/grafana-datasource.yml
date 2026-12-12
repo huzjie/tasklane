@@ -1,0 +1,12 @@
+# Grafana 预置数据源（provisioning，只读挂载）。
+# 打开 Grafana 即可用 "Prometheus" 数据源建面板，无需手工添加。
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    # 与 prometheus 服务同网络，直接用服务名。
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true

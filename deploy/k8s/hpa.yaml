@@ -1,0 +1,42 @@
+# HPA（水平自动扩缩）。
+#
+# 注意现实约束：目标 api 用 ReadWriteOnce PVC + Recreate 策略时，实际只能稳定跑 1 副本，
+# 扩到 2+ 副本会因 RWO 卷无法跨节点挂载而卡住。所以这里的 minReplicas=1 是保守值，
+# 且**只有当 PVC 换成 ReadWriteMany、并把 Deployment 策略改回 RollingUpdate 后**，
+# 调高 maxReplicas 才有意义。先把它作为"负载趋势可见 + 准备好扩缩基础设施"的声明。
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: tasklane-api
+  namespace: tasklane
+  labels:
+    app.kubernetes.io/name: tasklane
+    app.kubernetes.io/component: api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: tasklane-api
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    # 扩容要快（长任务积压时马上加），缩容要慢（避免抖动），留 5 分钟观察窗。
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60

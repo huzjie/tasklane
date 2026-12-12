@@ -1,0 +1,163 @@
+# =============================================================================
+# tasklane 配置的 JSON Schema（以 YAML 形式书写，内容本身是合法 JSON Schema）。
+# =============================================================================
+# 用途：校验 configs/tasklane.yaml 及各 presets/*.yaml 的结构与取值范围。
+# 各预设是"部分覆盖"，所以顶层 required 只强制真正必需的 server / db；
+# 需要全量校验时先用主配置做 base、再 merge 预设，然后对本 schema 校验。
+#
+# 验证示例（标准库无内置 JSON Schema，可用任意 JSON Schema 校验器；本文件自身是合法 YAML）：
+#   import yaml, json; json.dump(yaml.safe_load(open('configs/schemas/tasklane.schema.yaml')), ...)
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://github.com/tasklane/tasklane/configs/schemas/tasklane.schema.yaml"
+title: "tasklane 配置"
+type: object
+additionalProperties: false
+
+required:
+  - server
+  - db
+
+properties:
+  server:
+    type: object
+    additionalProperties: false
+    required: [host, port]
+    properties:
+      host:
+        type: string
+        description: "监听地址；生产容器内用 0.0.0.0，裸跑默认 127.0.0.1。"
+      port:
+        type: integer
+        minimum: 0
+        maximum: 65535
+        description: "0 表示由内核分配（CI/测试用）。"
+      workers:
+        type: integer
+        minimum: 0
+        maximum: 64
+        description: "网关自带的后台推进线程数。"
+      public_url:
+        type: string
+        description: "对外地址，写入 Agent Card；留空则按请求推断。"
+      protocol_version:
+        type: string
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        description: "协议版本，形如 2026-07-28。"
+      quick_tool_seconds:
+        type: number
+        exclusiveMinimum: 0
+        description: "MCP 快速工具阈值（秒）。"
+      sse_poll:
+        type: number
+        exclusiveMinimum: 0
+        description: "SSE 轮询间隔（秒）。"
+      sse_idle_timeout:
+        type: number
+        exclusiveMinimum: 0
+        description: "SSE 空闲超时（秒）。"
+
+  db:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties:
+      path:
+        type: string
+        minLength: 1
+      busy_timeout_ms:
+        type: integer
+        minimum: 0
+        maximum: 600000
+      journal_mode:
+        type: string
+        enum: ["WAL", "DELETE", "TRUNCATE", "PERSIST"]
+        description: "强烈建议 WAL；其它模式会破坏读写并发假设。"
+
+  lanes:
+    type: object
+    description: "道名 -> 道配置。道名任意，但需与任务 kind 绑定关系一致。"
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [concurrency, lease_seconds, timeout_seconds]
+      properties:
+        concurrency:
+          type: integer
+          minimum: 1
+          maximum: 256
+        lease_seconds:
+          type: integer
+          minimum: 1
+          maximum: 86400
+        timeout_seconds:
+          type: number
+          exclusiveMinimum: 0
+
+  retry:
+    type: object
+    additionalProperties: false
+    properties:
+      max_attempts:
+        type: integer
+        minimum: 1
+        maximum: 100
+      base_delay_seconds:
+        type: number
+        minimum: 0
+      max_delay_seconds:
+        type: number
+        minimum: 0
+      jitter_ratio:
+        type: number
+        minimum: 0
+        maximum: 1
+        description: "抖动比例；生产应为正值以打散重试风暴。"
+      dead_letter:
+        type: boolean
+
+  budget:
+    type: object
+    additionalProperties: false
+    properties:
+      max_attempts:
+        type: integer
+        minimum: 1
+      max_runtime_seconds:
+        type: number
+        exclusiveMinimum: 0
+      max_artifact_bytes:
+        type: integer
+        minimum: 0
+      max_shards:
+        type: integer
+        minimum: 1
+      max_depth:
+        type: integer
+        minimum: 1
+
+  auth:
+    type: object
+    additionalProperties: false
+    properties:
+      anonymous_allowed:
+        type: boolean
+        description: "生产应为 false。"
+      token_header:
+        type: string
+        minLength: 1
+      request_state_key:
+        type: string
+        description: "留空表示从环境变量 TASKLANE_STATE_KEY 读取；切勿写死真实密钥。"
+
+  observability:
+    type: object
+    additionalProperties: false
+    properties:
+      metrics_enabled:
+        type: boolean
+      log_level:
+        type: string
+        enum: ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+      log_format:
+        type: string
+        enum: ["text", "json"]

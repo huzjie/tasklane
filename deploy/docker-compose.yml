@@ -1,0 +1,52 @@
+# tasklane 本地/单机编排：一个网关 + 一个（多线程）worker。
+#
+# 用法（在仓库根目录）：
+#   docker compose -f deploy/docker-compose.yml up --build
+#
+# 关键设计：
+#   * api 与 worker 共享同一个 ./data 卷：SQLite 是单文件单写者，两个进程必须操作
+#     **同一个** .db 文件才能看到彼此的任务/租约；拆成两个库它们就各跑各的。
+#   * depends_on 让 worker 等 api 先起（api 负责建库/迁移），避免 worker 先起来
+#     对着空目录找不到表。
+#   * worker 用 4 线程，靠 SQLite 的 WAL + busy_timeout 在**同一文件**上协作，
+#     而不是开 4 个进程抢同一把写锁（见 ADR 0007）。
+
+services:
+  api:
+    build:
+      context: ..                      # 仓库根为构建上下文，才能 COPY tasklane/
+      dockerfile: deploy/Dockerfile
+    image: tasklane:1.0.0
+    container_name: tasklane-api
+    command: ["serve", "--host", "0.0.0.0", "--port", "8787", "--db", "/data/tasklane.db", "--workers", "2"]
+    environment:
+      TASKLANE_DB: /data/tasklane.db
+      TASKLANE_STATE_KEY: ${TASKLANE_STATE_KEY:-change-me-in-prod}
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/data                   # 与 worker 共享；命名卷亦可，但 bind 便于本地查看库文件
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8787/healthz', timeout=2).status==200 else 1)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: tasklane:1.0.0
+    container_name: tasklane-worker
+    command: ["worker", "--workers", "4", "--db", "/data/tasklane.db", "--lane", "default"]
+    environment:
+      TASKLANE_DB: /data/tasklane.db
+      TASKLANE_LANE: default
+    volumes:
+      - ./data:/data                   # 必须和 api 指向同一目录：同一份 SQLite 库
+    depends_on:
+      api:
+        condition: service_healthy     # 等 api 健康（库已建好）再起 worker
+    restart: unless-stopped

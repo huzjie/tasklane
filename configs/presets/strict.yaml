@@ -1,0 +1,53 @@
+# 预设：严格/加固（strict）
+#
+# 目标：高安全、强约束场景（对外暴露、多租户、合规审计）。
+# 取舍：收紧所有预算、禁止匿名、压低超时与产物上限、日志全量 JSON 便于审计，
+# 指标打开让异常无所遁形。代价是更容易触碰预算上限——这是有意的：宁可早失败也不放任失控。
+
+server:
+  host: "0.0.0.0"
+  port: 8787
+  workers: 2               # 保守：别让后台推进挤占 HTTP 与安全审计余量
+  public_url: "https://tasklane.example.com"
+  quick_tool_seconds: 2.0  # 阈值压小：更多调用走受控的任务化路径，便于审计每次状态变更
+  sse_poll: 0.3
+  sse_idle_timeout: 30.0   # 空闲连接尽快回收，减少被长期占用的风险面
+
+db:
+  path: "/data/tasklane.db"
+  busy_timeout_ms: 8000
+  journal_mode: "WAL"
+
+lanes:
+  default:
+    concurrency: 4
+    lease_seconds: 30
+    timeout_seconds: 300
+  interactive:
+    concurrency: 4
+    lease_seconds: 15
+    timeout_seconds: 20      # 交互任务严格限时
+
+retry:
+  max_attempts: 2            # 严格场景少重试，异常尽快暴露给人工
+  base_delay_seconds: 1.0
+  max_delay_seconds: 30.0
+  jitter_ratio: 0.3
+  dead_letter: true          # 必须留痕，不能静默丢
+
+budget:
+  max_attempts: 3            # 硬上限压低：防"死磕"式重试放大攻击面
+  max_runtime_seconds: 3600
+  max_artifact_bytes: 67108864   # 64MiB：严控磁盘占用
+  max_shards: 200               # 严控扇出，防放大攻击
+  max_depth: 4                  # 子任务嵌套浅，减少递归风险
+
+auth:
+  anonymous_allowed: false   # 强制鉴权
+  token_header: "Authorization"
+  request_state_key: ""      # 必须由环境 TASKLANE_STATE_KEY 注入有效密钥；空则拒绝挂起/恢复
+
+observability:
+  metrics_enabled: true
+  log_level: "INFO"          # 审计要 INFO 全量，别为省空间降到 WARNING
+  log_format: "json"         # 结构化便于合规归档

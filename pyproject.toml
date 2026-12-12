@@ -1,0 +1,69 @@
+[build-system]
+# setuptools 是唯一在 Python 3.8~3.13 全矩阵上开箱即用的后端，不引入 hatch/flit
+# 这类额外构建期依赖，符合"零依赖"哲学（构建期也不该给用户添包袱）。
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tasklane"
+version = "1.0.0"
+description = "零依赖长任务编排层（纯标准库 + 单文件 SQLite，实现 MCP Tasks 扩展与 A2A v1.0）"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "Apache-2.0" }
+authors = [{ name = "tasklane contributors" }]
+keywords = ["task-orchestration", "mcp", "a2a", "sqlite", "long-running", "agent", "stdlib"]
+# 零依赖是硬承诺：dependencies 永远留空。任何"顺手装个 x"的提案都会被评审拒掉，
+# 因为长任务编排层要能在内网、离线、air-gapped 环境里 pip install 后直接跑。
+dependencies = []
+
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: System :: Distributed Computing",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/tasklane/tasklane"
+Documentation = "https://github.com/tasklane/tasklane/blob/main/docs"
+Repository = "https://github.com/tasklane/tasklane"
+"Bug Tracker" = "https://github.com/tasklane/tasklane/issues"
+Changelog = "https://github.com/tasklane/tasklane/blob/main/CHANGELOG.md"
+
+[project.scripts]
+# CLI 入口固定指向 cli.main:main；main() 返回退出码，由 console_scripts 包装器转成进程退出码。
+tasklane = "tasklane.cli.main:main"
+
+[tool.setuptools]
+zip-safe = false
+include-package-data = true
+
+[tool.setuptools.packages.find]
+# 只打包主包及其子包；tools/ 是独立运维脚本，不进 wheel。
+include = ["tasklane", "tasklane.*"]
+exclude = ["tests", "tests.*", "examples", "examples.*", "tools", "tools.*", "docs", "docs.*"]
+
+[tool.setuptools.package-data]
+# 主包本身不带数据文件；schema 的 DDL 是 Python 常量，所以这里故意留空。
+tasklane = []
+
+[tool.black]
+line-length = 100
+target-version = ["py38"]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+known_first_party = ["tasklane"]

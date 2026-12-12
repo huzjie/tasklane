@@ -1,0 +1,124 @@
+# tasklane Helm values（默认值）。
+#
+# 设计原则：
+#   * 生产必须覆盖 image.repository / image.tag、secrets.stateKey。
+#   * worker 默认 Recreate + 单副本 + RWO，因为 SQLite 单写者；详见 templates/deployment-worker.yaml。
+#   * 需要真正多副本时，把 persistence.accessMode 改成 ReadWriteMany 并自行承担文件锁语义。
+
+image:
+  repository: tasklane
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# 服务账号：默认不创建（容器不需要访问 K8s API）。
+serviceAccount:
+  create: false
+  name: ""
+
+podAnnotations: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# ---- API 网关 ----
+api:
+  replicaCount: 1
+  # RWO 卷下只能用 Recreate；换 RWX 后可改 RollingUpdate。
+  strategy: Recreate
+  port: 8787
+  # 后台推进线程数（网关自带 supervisor）。
+  workers: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  env:
+    ssePoll: "0.3"
+    sseIdleTimeout: "60"
+
+# ---- worker ----
+worker:
+  replicaCount: 1
+  strategy: Recreate
+  workers: 4
+  lane: default
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
+  # 与 api 尽量同节点，减少跨节点 RWO 争用。
+  preferColocateWithApi: true
+
+# ---- 持久化（SQLite 库） ----
+persistence:
+  enabled: true
+  accessMode: ReadWriteOnce
+  size: 5Gi
+  storageClass: ""
+  # 已有 PVC 时可填名字复用，留空则由 chart 创建。
+  existingClaim: ""
+
+# ---- 配置与密钥 ----
+config:
+  # 非敏感项，进 ConfigMap。键会转成 TASKLANE_* 环境变量。
+  dbPath: /data/tasklane.db
+  host: 0.0.0.0
+
+secrets:
+  # 上线前务必替换：openssl rand -hex 32
+  # 用于对 requestState 做 HMAC 密封。轮换会使在途挂起任务无法恢复。
+  stateKey: "REPLACE_WITH_RANDOM_32_BYTES_HEX"
+  # 复用已有 Secret 时填名字，chart 不再渲染 secret.yaml。
+  existingSecret: ""
+
+# ---- Service ----
+service:
+  type: ClusterIP
+  port: 8787
+
+# ---- Ingress ----
+ingress:
+  enabled: false
+  className: nginx
+  annotations:
+    # SSE 需要关闭缓冲并拉长超时，否则事件流会"攒着不吐"。
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  hosts:
+    - host: tasklane.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# ---- HPA ----
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,56 @@
+# 预设：生产网关（server）
+#
+# 目标：稳定、安全、可观测。对外监听、强制鉴权、日志 JSON 化进日志系统、
+# 指标打开供告警、SM 超时给足、busy_timeout 放大吸收并发写。
+
+server:
+  host: "0.0.0.0"          # 容器/反代后对外
+  port: 8787
+  workers: 4               # 后台推进线程适中，留 CPU 给 HTTP
+  public_url: "https://tasklane.example.com"   # 写进 Agent Card
+  quick_tool_seconds: 5.0
+  sse_poll: 0.3
+  sse_idle_timeout: 120.0  # 生产客户端可能短时断网，给更长容忍，减少重连风暴
+
+db:
+  path: "/data/tasklane.db"
+  busy_timeout_ms: 10000   # 并发写更凶，放大等待上限吸收瞬时争用
+  journal_mode: "WAL"
+
+lanes:
+  default:
+    concurrency: 4
+    lease_seconds: 30
+    timeout_seconds: 600
+  interactive:
+    concurrency: 8
+    lease_seconds: 15
+    timeout_seconds: 30
+  batch:
+    concurrency: 2
+    lease_seconds: 120
+    timeout_seconds: 3600
+
+retry:
+  max_attempts: 3
+  base_delay_seconds: 1.0
+  max_delay_seconds: 60.0
+  jitter_ratio: 0.3        # 必须有抖动，防同拍重试惊群
+  dead_letter: true
+
+budget:
+  max_attempts: 10
+  max_runtime_seconds: 86400
+  max_artifact_bytes: 536870912
+  max_shards: 1000
+  max_depth: 8
+
+auth:
+  anonymous_allowed: false # 生产强制鉴权
+  token_header: "Authorization"
+  request_state_key: ""    # 由环境变量 TASKLANE_STATE_KEY 注入，不落盘
+
+observability:
+  metrics_enabled: true    # 供 Prometheus 抓取与告警
+  log_level: "INFO"
+  log_format: "json"       # 进 Loki/ELK

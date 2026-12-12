@@ -1,0 +1,40 @@
+# 预设：本地开发（local）
+#
+# 目标：一条命令起服务、改完立即看到效果、出问题有满屏日志。
+# 为此刻意"松"：允许匿名、单线程、超时短、日志啰嗦。**绝不可用于生产**。
+
+server:
+  host: "127.0.0.1"        # 只绑本机，不对外
+  port: 8787
+  workers: 1               # 单线程：日志/断点线性，便于理解执行顺序
+  quick_tool_seconds: 3.0  # 本地工具都快，压低阈值让更多调用走同步、少轮询
+  sse_poll: 0.2            # 更实时，本地不在乎这点 CPU
+  sse_idle_timeout: 30.0
+
+db:
+  path: "tasklane.db"
+  busy_timeout_ms: 2000    # 本地几乎无并发，短一点让卡死更快暴露
+  journal_mode: "WAL"
+
+lanes:
+  default:
+    concurrency: 2
+    lease_seconds: 15      # 短租约：本地崩溃后快速回收，不必等很久
+    timeout_seconds: 120
+
+retry:
+  max_attempts: 2
+  base_delay_seconds: 0.2  # 本地重试别让开发者干等
+  max_delay_seconds: 5.0
+  jitter_ratio: 0.3
+  dead_letter: true
+
+auth:
+  anonymous_allowed: true  # 本地图省事；生产必须关
+  token_header: "Authorization"
+  request_state_key: ""
+
+observability:
+  metrics_enabled: true
+  log_level: "DEBUG"       # 满屏日志：改完立刻看调用链
+  log_format: "text"

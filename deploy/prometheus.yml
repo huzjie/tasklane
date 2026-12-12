@@ -1,0 +1,15 @@
+# Prometheus 抓取配置（供 docker-compose.observability.yml 内联挂载使用）。
+# 只抓 tasklane 网关的 /metrics 一个目标；指标含义见 docs/metrics.md。
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "tasklane-api"
+    metrics_path: /metrics
+    static_configs:
+      # 同一 compose 网络内用服务名解析；端口是容器内 8787。
+      - targets: ["api:8787"]
+        labels:
+          service: "tasklane"
+          component: "api"

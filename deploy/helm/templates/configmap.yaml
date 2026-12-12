@@ -1,0 +1,18 @@
+{{- /*
+非敏感运行配置 -> TASKLANE_* 环境变量（CLI 读取，见 tasklane/cli/const.py）。
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tasklane.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tasklane.labels" . | nindent 4 }}
+data:
+  TASKLANE_DB: {{ .Values.config.dbPath | quote }}
+  TASKLANE_HOST: {{ .Values.config.host | quote }}
+  TASKLANE_PORT: {{ .Values.api.port | quote }}
+  TASKLANE_WORKERS: {{ .Values.worker.workers | quote }}
+  TASKLANE_LANE: {{ .Values.worker.lane | quote }}
+  TASKLANE_SSE_POLL: {{ .Values.api.env.ssePoll | quote }}
+  TASKLANE_SSE_IDLE_TIMEOUT: {{ .Values.api.env.sseIdleTimeout | quote }}

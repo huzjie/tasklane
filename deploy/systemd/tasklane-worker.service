@@ -1,0 +1,43 @@
+[Unit]
+Description=tasklane worker（任务推进）
+Documentation=https://github.com/tasklane/tasklane
+After=network-online.target tasklane-api.service
+Wants=network-online.target
+# 网关负责建库/迁移，worker 等它起来再启动，避免对着空库找不到表。
+After=tasklane-api.service
+Requires=tasklane-api.service
+
+[Service]
+Type=simple
+User=tasklane
+Group=tasklane
+WorkingDirectory=/var/lib/tasklane
+
+EnvironmentFile=/etc/tasklane/worker.env
+Environment=TASKLANE_DB=/var/lib/tasklane/tasklane.db
+Environment=TASKLANE_LANE=default
+
+ExecStart=/usr/bin/python3 -m tasklane worker --workers 4 --lane default --db /var/lib/tasklane/tasklane.db
+
+Restart=always
+RestartSec=3
+# worker 关停时要"把手上的任务放回队列/释放租约"，给足时间。
+TimeoutStopSec=60
+KillSignal=SIGTERM
+
+# ---- 安全加固（同 api）----
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tasklane
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=false
+
+[Install]
+WantedBy=multi-user.target

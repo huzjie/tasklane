@@ -1,0 +1,23 @@
+# 非敏感运行配置。所有键都对应 CLI 读取的环境变量（见 tasklane/cli/const.py），
+# 这样 api 与 worker 两个 Deployment 引用同一份 ConfigMap，改一处两边同步。
+#
+# 敏感项（TASKLANE_STATE_KEY 等）不在这里，见 secret.yaml。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tasklane-config
+  namespace: tasklane
+  labels:
+    app.kubernetes.io/name: tasklane
+data:
+  # 库放在 PVC 挂载点下；api 与 worker 必须完全一致，否则各看各的库。
+  TASKLANE_DB: "/data/tasklane.db"
+  # 容器内监听 0.0.0.0，Service 才能转发进来。
+  TASKLANE_HOST: "0.0.0.0"
+  TASKLANE_PORT: "8787"
+  # worker 默认并发线程数与车道。
+  TASKLANE_WORKERS: "4"
+  TASKLANE_LANE: "default"
+  # 网关行为：SSE 轮询间隔与空闲超时（秒），与 docs/metrics.md 的告警阈值配套。
+  TASKLANE_SSE_POLL: "0.3"
+  TASKLANE_SSE_IDLE_TIMEOUT: "60"

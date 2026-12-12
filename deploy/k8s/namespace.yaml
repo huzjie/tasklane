@@ -1,0 +1,9 @@
+# 独立命名空间：把 tasklane 的网关/worker/配置/密钥/PVC 收在一起，
+# 便于 NetworkPolicy 按命名空间收口，也方便整包删除。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tasklane
+  labels:
+    app.kubernetes.io/name: tasklane
+    app.kubernetes.io/part-of: tasklane

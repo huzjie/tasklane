@@ -1,0 +1,35 @@
+# Dependabot 配置。
+#
+# 本项目运行期零依赖，所以这里主要盯两类：GitHub Actions（CI 自身会用到第三方 action）
+# 和 Docker 基础镜像（Dockerfile 里的 python:3.12-slim 需要跟进安全补丁）。
+# pip 生态基本用不到，但仍配置上，防止有人在 dev 依赖里偷偷加东西后无人跟版本。
+version: 2
+updates:
+  # GitHub Actions：每周一检查 action 版本（softprops/action-gh-release 等会出新）
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels: ["deps", "ci"]
+    commit-message:
+      prefix: "ci"
+
+  # Python 依赖：正常情况下为空（零依赖铁律），保留以防误引入后失控。
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    labels: ["deps"]
+    commit-message:
+      prefix: "build"
+
+  # Docker：跟进基础镜像的安全更新（python:3.12-slim 的补丁 tag）
+  - package-ecosystem: "docker"
+    directory: "/deploy"
+    schedule:
+      interval: "weekly"
+    labels: ["deps", "deploy"]
+    commit-message:
+      prefix: "build"

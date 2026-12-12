@@ -1,0 +1,36 @@
+# sdist 里必须带上的"源码之外"文件。
+# wheel 只装主包；sdist 要能让拿到 tarball 的人离线重建、跑测试、看文档。
+include LICENSE
+include README.md
+include CHANGELOG.md
+include CONTRIBUTING.md
+include CODE_OF_CONDUCT.md
+include SECURITY.md
+include AGENTS.md
+include ROADMAP.md
+include pyproject.toml
+include setup.cfg
+include Makefile
+
+# 测试与示例随源码分发（用户想验证行为需要它们），但打包进 wheel 的是主包，不冲突。
+recursive-include tests *.py
+recursive-include examples *.py
+recursive-include tools *.py
+recursive-include configs *.yaml *.yml
+recursive-include docs *.md
+recursive-include adr *.md
+
+# 部署清单随源码走，方便运维直接取用。
+recursive-include deploy *
+recursive-include .github *.yml *.yaml *.md
+
+# 明确排除：字节码、构建产物、临时库文件
+global-exclude *.py[cod]
+global-exclude *.so
+global-exclude *.db
+global-exclude *.db-wal
+global-exclude *.db-shm
+prune build
+prune dist
+prune .git
+prune __pycache__

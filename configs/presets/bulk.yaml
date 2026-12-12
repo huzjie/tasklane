@@ -1,0 +1,47 @@
+# 预设：批量吞吐（bulk）
+#
+# 目标：把大量独立任务尽快跑完（ETL、回归、批处理）。
+# 取舍：牺牲单任务延迟、放宽预算上限、压低重试次数（批量里一条烂数据不该拖垮整批），
+# 加大分片上限以支持大扇出，同时把死信打开免得静默丢数据。
+
+server:
+  host: "127.0.0.1"
+  port: 8787
+  workers: 8               # 多线程喂满 CPU
+  quick_tool_seconds: 5.0
+  sse_poll: 0.5            # 批量场景不追求实时，降频省 CPU
+  sse_idle_timeout: 60.0
+
+db:
+  path: "/data/tasklane.db"
+  busy_timeout_ms: 10000
+  journal_mode: "WAL"
+
+lanes:
+  batch:
+    concurrency: 16        # 高并发：批量任务彼此独立，靠并发堆吞吐
+    lease_seconds: 120
+    timeout_seconds: 7200
+  default:
+    concurrency: 8
+    lease_seconds: 60
+    timeout_seconds: 3600
+
+retry:
+  max_attempts: 2          # 批量里少重试：脏数据应立即进死信，别反复占用槽位
+  base_delay_seconds: 0.5
+  max_delay_seconds: 30.0
+  jitter_ratio: 0.5        # 抖动拉大：高并发下同拍失败的重试最容易压垮库
+  dead_letter: true
+
+budget:
+  max_attempts: 5
+  max_runtime_seconds: 43200
+  max_artifact_bytes: 2147483648   # 2GiB：批量常产出大文件
+  max_shards: 10000                # 放宽扇出上限以支持大 map
+  max_depth: 6
+
+observability:
+  metrics_enabled: true
+  log_level: "WARNING"     # 批量日志量大，只留告警级
+  log_format: "json"

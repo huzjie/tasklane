@@ -1,0 +1,74 @@
+# =============================================================================
+# 日志配置（logging.config.dictConfig 风格，纯标准库，无 fileConfig 依赖第三方）
+# =============================================================================
+# 用法：
+#   import logging.config, yaml
+#   logging.config.dictConfig(yaml.safe_load(open("configs/logging.yaml")))
+# 注：标准库的 dictConfig 只吃 dict；若手边没有 yaml，可把本文件转成 JSON 再 load。
+#
+# 设计取舍：
+#   * 默认 INFO + 控制台；DEBUG 需要显式覆盖，避免生产被日志淹没。
+#   * tasklane.* 的 logger 统一挂到 console 处理器；第三方（标准库）库保持 WARNING，
+#     免得 urllib / asyncio 的噪声盖住真正有用的行。
+#   * 结构化场景请把 formatter 换成 json 版（下方已提供注释模板）。
+
+version: 1
+
+# 启动时是否禁用已存在的 logger。true 让配置"说了算"，避免被 import 顺序影响。
+disable_existing_loggers: false
+
+formatters:
+  # 人类可读：时间 级别 logger 消息
+  plain:
+    format: "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+    datefmt: "%Y-%m-%dT%H:%M:%S%z"
+  # 单行、带任务的上下文（task_id / lane 等通过 extra 注入）
+  verbose:
+    format: "%(asctime)s %(levelname)-7s [%(task_id)s] %(name)s: %(message)s"
+    datefmt: "%Y-%m-%dT%H:%M:%S%z"
+  # 结构化 JSON 模板（需要换成 json formatter 时启用；字段按需扩展）。
+  # 说明：标准库无内置 JSON formatter，可用一行 lambda 或自定义 Formatter 实现；
+  # 这里保留格式串供参考，实际接入日志系统时替换。
+
+handlers:
+  console:
+    class: logging.StreamHandler
+    level: INFO
+    formatter: plain
+    stream: "ext://sys.stderr"   # 日志走 stderr，stdout 留给正常输出/管道
+
+  # 文件handler示例（默认注释掉，避免无意写盘占满磁盘）：
+  # file:
+  #   class: logging.handlers.RotatingFileHandler
+  #   level: INFO
+  #   formatter: plain
+  #   filename: /var/log/tasklane/tasklane.log
+  #   maxBytes: 20971520
+  #   backupCount: 5
+  #   encoding: utf-8
+
+loggers:
+  # 运行时核心：想追任务推进细节时，把 level 调到 DEBUG。
+  "tasklane.runtime":
+    level: INFO
+    handlers: [console]
+    propagate: false
+  # 持久层：DEBUG 会打出每条 SQL，量大，排障时临时开。
+  "tasklane.store":
+    level: WARNING
+    handlers: [console]
+    propagate: false
+  # 网关：HTTP/SSE 处理。
+  "tasklane.gateway":
+    level: INFO
+    handlers: [console]
+    propagate: false
+  # CLI 本身。
+  "tasklane.cli":
+    level: INFO
+    handlers: [console]
+    propagate: false
+
+root:
+  level: WARNING          # 未命中的（含标准库）默认只留告警，降噪
+  handlers: [console]

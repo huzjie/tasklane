@@ -1,0 +1,25 @@
+# SQLite 库与 WAL 持久卷。
+#
+# 为什么是 ReadWriteOnce：
+#   单文件 SQLite 的写者只能有一个"活的"文件句柄所在节点。ReadWriteOnce 保证
+#   同一时刻只被一个节点读写挂载，正好把"多节点同时写一个 .db"这个会损坏数据库的
+#   场景挡在集群调度层之外。要横向多副本，请换 ReadWriteMany（NFS/CephFS 等）并
+#   自己承担文件锁语义，或改用共享库方案。
+#
+# api 与 worker 部署在**同一节点**时共享这块 PVC（都挂 /data），
+# 靠 SQLite 的 WAL + busy_timeout 在进程间协作（见 ADR 0007）。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tasklane-data
+  namespace: tasklane
+  labels:
+    app.kubernetes.io/name: tasklane
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  # storageClassName 留空走集群默认；有专用高速盘时在此指定。
+  # storageClassName: fast-ssd

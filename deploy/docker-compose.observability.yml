@@ -1,0 +1,47 @@
+# 可观测性叠加层：在基础 compose 之上追加 Prometheus + Grafana。
+#
+# 用法（同时加载两个文件，顺序无所谓，后者会 merge）：
+#   docker compose -f deploy/docker-compose.yml \
+#                  -f deploy/docker-compose.observability.yml up --build
+#
+# 抓取目标：tasklane api 的 /metrics（Prometheus 文本格式，见 docs/metrics.md）。
+# 因为两个 compose 文件在同一网络里，Prometheus 直接用服务名 api:8787 即可。
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: tasklane-prometheus
+    volumes:
+      # 内联一份最小抓取配置，省得再维护一个 prometheus.yml 外部文件。
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+    ports:
+      - "9090:9090"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: tasklane-grafana
+    environment:
+      # 仅用于本地演示；生产请在 Grafana 首次登录后立刻改密码。
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      # 预置数据源，打开 Grafana 就能直接查 Prometheus，不用手点。
+      - ./grafana-datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  prom-data:
+  grafana-data:

@@ -1,0 +1,102 @@
+# API 网关（serve）Deployment。
+#
+# 单副本 + Recreate：
+#   网关既读也写同一块 RWO PVC。若用 RollingUpdate 起第二个 pod，它可能被调度到
+#   另一节点去抢这块 ReadWriteOnce 卷，撞上"卷已被挂载"而卡在 ContainerCreating，
+#   滚动就永远走不完。Recreate 先停后起，天然规避。
+#   确实需要多副本时，把 PVC 换成 ReadWriteMany，并把 strategy 改回 RollingUpdate。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tasklane-api
+  namespace: tasklane
+  labels:
+    app.kubernetes.io/name: tasklane
+    app.kubernetes.io/component: api
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tasklane
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tasklane
+        app.kubernetes.io/component: api
+    spec:
+      # 非 root + fsGroup 让 kubelet 把 PVC 的属组改成 10001，
+      # 与镜像里的 tasklane 用户对齐，避免 "unable to open database file"。
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: tasklane:1.0.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -m
+            - tasklane
+            - serve
+            - --host=0.0.0.0
+            - --port=8787
+            - --db=/data/tasklane.db
+            - --workers=2
+          envFrom:
+            - configMapRef:
+                name: tasklane-config
+            - secretRef:
+                name: tasklane-secret
+          ports:
+            - name: http
+              containerPort: 8787
+          # 就绪探针用 /healthz：库迁移完成、路由就绪才接流量。
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 5
+          resources:
+            # SSE 长连接吃内存而不是 CPU，请求内存在这里给够。
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            # 只读根文件系统下，/tmp 需要可写 tmpdir（SQLite 临时文件 / 上传缓冲）。
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: tasklane-data
+        - name: tmp
+          emptyDir: {}

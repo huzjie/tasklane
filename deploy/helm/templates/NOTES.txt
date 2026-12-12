@@ -1,0 +1,27 @@
+tasklane 已部署到命名空间 {{ .Release.Namespace }}。
+
+组件：
+  - api:    {{ include "tasklane.fullname" . }}-api   （网关：/rpc /a2a /healthz /metrics）
+  - worker: {{ include "tasklane.fullname" . }}-worker （消费任务，单副本 Recreate）
+
+访问方式（集群内）：
+  http://{{ include "tasklane.fullname" . }}-api.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+
+{{- if .Values.ingress.enabled }}
+对外入口：
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else }}
+未启用 Ingress。临时本地访问可执行：
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tasklane.fullname" . }}-api {{ .Values.service.port }}:{{ .Values.service.port }}
+{{- end }}
+
+健康与指标：
+  curl http://<地址>/healthz
+  curl http://<地址>/metrics        # Prometheus 文本，指标含义见 docs/metrics.md
+
+重要提醒：
+  1) secrets.stateKey 仍是占位值时必须先替换（openssl rand -hex 32），否则 requestState 可被伪造。
+  2) SQLite 单写者：worker 用 Recreate + ReadWriteOnce，不要随意改成多副本 RollingUpdate。
+  3) SSE（message/stream、/tasks/{id}/events）在入口层务必关闭响应缓冲，否则前端看起来会"卡住"。

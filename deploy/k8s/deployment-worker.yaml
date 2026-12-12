@@ -1,0 +1,102 @@
+# Worker Deployment（消费并推进任务）。
+#
+# ============================ 重要约束 ============================
+# **必须是 Recreate，不能用 RollingUpdate。**
+# 原因：SQLite 是单写者模型，所有 worker 都在操作**同一块 ReadWriteOnce PVC 上的
+# 同一个 .db 文件**。RollingUpdate 会先起新 pod 再停旧 pod，一瞬间出现多个 pod
+# 指向同一卷、甚至因 RWO 被调度到不同节点而卡死。Recreate 保证"旧的全停、新的才起"，
+# 再叠加运行时的租约 + fencing token，让多线程之间在**同一进程文件**上安全协作。
+# 想真正多副本横向扩，只有两条路：换 ReadWriteMany 共享卷（自担文件锁），或改共享库。
+# =================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tasklane-worker
+  namespace: tasklane
+  labels:
+    app.kubernetes.io/name: tasklane
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tasklane
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tasklane
+        app.kubernetes.io/component: worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: tasklane:1.0.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -m
+            - tasklane
+            - worker
+            - --workers=4
+            - --lane=default
+            - --db=/data/tasklane.db
+          envFrom:
+            - configMapRef:
+                name: tasklane-config
+            - secretRef:
+                name: tasklane-secret
+          # worker 不开 HTTP 端口，用"库文件是否已就绪"做存活检查即可。
+          # 库不存在通常意味着迁移没跑完或卷没挂上，此时重启能自愈。
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import os,sys; sys.exit(0 if os.path.exists('/data/tasklane.db') else 1)"
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "2"
+              memory: "1Gi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: tasklane-data
+        - name: tmp
+          emptyDir: {}
+      # 与 api 尽量同节点，减少跨节点对 RWO 卷的争用（同节点天然共享）。
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: tasklane
+                    app.kubernetes.io/component: api
+                topologyKey: kubernetes.io/hostname

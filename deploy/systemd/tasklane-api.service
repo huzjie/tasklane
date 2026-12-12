@@ -1,0 +1,48 @@
+[Unit]
+Description=tasklane API 网关（serve）
+Documentation=https://github.com/tasklane/tasklane
+# 网络就绪后再启动；network-online 比 network 更能保证端口能绑上。
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 专用系统用户，不能登录、无家目录。库目录需提前 chown 给该用户：
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin tasklane
+#   sudo install -d -o tasklane -g tasklane /var/lib/tasklane
+User=tasklane
+Group=tasklane
+WorkingDirectory=/var/lib/tasklane
+
+# 从 /etc/tasklane/api.env 读密钥（EnvironmentFile），避免密钥出现在 unit 文本里。
+EnvironmentFile=/etc/tasklane/api.env
+Environment=TASKLANE_DB=/var/lib/tasklane/tasklane.db
+Environment=TASKLANE_HOST=127.0.0.1
+Environment=TASKLANE_PORT=8787
+
+ExecStart=/usr/bin/python3 -m tasklane serve --host 127.0.0.1 --port 8787 --db /var/lib/tasklane/tasklane.db --workers 2
+
+# 崩溃/被杀都自动拉起；间隔避免疯狂重启打满日志。
+Restart=always
+RestartSec=3
+# 优雅关停：给足时间释放租约、checkpoint WAL。
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# ---- 安全加固 ----
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+# strict 只读整个文件系统，必须显式放行库目录可写。
+ReadWritePaths=/var/lib/tasklane
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=false
+
+[Install]
+WantedBy=multi-user.target
