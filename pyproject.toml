@@ -1,7 +1,7 @@
 [build-system]
 # setuptools 是唯一在 Python 3.8~3.13 全矩阵上开箱即用的后端，不引入 hatch/flit
 # 这类额外构建期依赖，符合"零依赖"哲学（构建期也不该给用户添包袱）。
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
